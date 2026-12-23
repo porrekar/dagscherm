@@ -146,7 +146,8 @@ const CONFIG = {
   TOON_DATUM: true,   // "4 december" klein onder de dag
   TOON_UUR: true,     // "om 14 uur" achter een afspraak
   MAX_VANDAAG: 4,     // hoeveel afspraken van vandaag tonen (past het niet, dan wordt alles kleiner)
-  MAX_MORGEN: 1,      // hoeveel afspraken van morgen tonen
+  DAGEN_VOORUIT: 3,   // hoeveel dagen na vandaag tonen (3 = morgen + de 2 dagen erna). Het script moet minstens zoveel dagen doorgeven.
+  MAX_LATER: 8,       // hoeveel afspraken van die volgende dagen samen tonen (past het niet, dan vallen de laatste weg)
 
   VERPLEGING_PREFIX: "Verpleging",  // agenda-titels die hiermee beginnen = thuisverpleging (vaste plek links)
   VERJAARDAG_PREFIX: "Verjaardag",  // agenda-titels die hiermee beginnen = verjaardag (onderaan, met taartje)
@@ -179,7 +180,9 @@ function voorbeeldGegevens() {
   const at = (plus, h, m = 0) => new Date(n.getFullYear(), n.getMonth(), n.getDate() + plus, h, m).toISOString();
   return [
     { title: "Jan komt op bezoek", start: at(0, 14), end: at(0, 16), allDay: false },
-    { title: "De kapster komt", start: at(1, 10, 30), end: at(1, 11, 30), allDay: false }
+    { title: "De kapster komt", start: at(1, 10, 30), end: at(1, 11, 30), allDay: false },
+    { title: "Jan komt eten", start: at(2, 18), end: at(2, 20), allDay: false },
+    { title: "Naar de dokter", start: at(3, 9), end: at(3, 10), allDay: false }
   ];
 }
 
@@ -327,7 +330,13 @@ function render() {
   const komend = vandaagAlles.filter(e => e.end > n).slice(0, CONFIG.MAX_VANDAAG);
   const plaats = CONFIG.MAX_VANDAAG - komend.length;
   const voorbij = plaats > 0 ? vandaagAlles.filter(e => e.end <= n).slice(-plaats) : [];
-  const morgenLijst = gewoon.filter(e => opDag(e, morgen) && !opDag(e, vandaag)).slice(0, CONFIG.MAX_MORGEN);
+  // Volgende dagen: alles wat na vandaag begint, tot en met DAGEN_VOORUIT dagen verder
+  const grens = startVanDag(n, CONFIG.DAGEN_VOORUIT + 1);
+  const laterLijst = gewoon.filter(e => !opDag(e, vandaag) && e.start < grens && e.end > morgen).slice(0, CONFIG.MAX_LATER);
+  const dagLabel = e => {
+    const d = Math.round((startVanDag(e.start) - vandaag) / 86400000);
+    return d <= 1 ? "Morgen" : DAGEN[e.start.getDay()];
+  };
 
   const items = document.getElementById("items");
   items.innerHTML = "";
@@ -355,7 +364,7 @@ function render() {
   };
   voorbij.forEach(e => voegToe(isZorg(e) ? "Thuisverpleging \u2713" : "Geweest \u2713", e, "past"));
   komend.forEach(e => voegToe("Vandaag", e, "today"));
-  morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
+  laterLijst.forEach(e => voegToe(dagLabel(e), e, "tomorrow"));
   const eersteMorgen = items.querySelector(".item.tomorrow");
   if (eersteMorgen) eersteMorgen.classList.add("first-tomorrow");
   // Heeft minstens één afspraak een foto? Dan schuiven de andere mee in, zodat de teksten onder elkaar staan.
